@@ -1,0 +1,311 @@
+[data-plan-appearance] {
+  --card-bg: linear-gradient(135deg, #424956, #252b36);
+  --card-ink: #fff5df;
+  --card-muted: #d8dce5;
+  --card-line: #ffffff30;
+  --card-track: #ffffff25;
+  --card-button: #343c4a;
+}
+[data-plan-appearance='cobalt'] {
+  --card-bg:
+    radial-gradient(ellipse at 10% 0%, #6082ff70, transparent 65%),
+    linear-gradient(125deg, #315af0, #1839b4);
+  --card-muted: #e0e8ff;
+  --card-button: #2855db;
+}
+[data-plan-appearance='sand'] {
+  --card-bg: linear-gradient(125deg, #f0e4ce, #d9c4a0);
+  --card-ink: #41331e;
+  --card-muted: #62513a;
+  --card-line: #65513130;
+  --card-track: #65513125;
+  --card-button: #695337;
+}
+[data-plan-appearance='sage'] {
+  --card-bg: linear-gradient(125deg, #dce8db, #b8ccbb);
+  --card-ink: #253e30;
+  --card-muted: #45614d;
+  --card-line: #355c4030;
+  --card-track: #355c4025;
+  --card-button: #3f6049;
+}
+.plans-catalog[data-card-gallery] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
+  align-items: stretch;
+}
+.plans-catalog .plan-card[data-plan-appearance] {
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.card-purchase-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 14px;
+  padding: 18px 4px 0;
+}
+.plan-card .plan-purchase-price {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.card-price-label {
+  font-size: 11px;
+}
+.plan-card[data-plan-appearance] .plan-price {
+  font-size: 24px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.plan-card[data-plan-appearance] .plan-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.plan-card[data-plan-appearance] .plan-details li {
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.plan-card[data-plan-appearance] .plan-details li:nth-child(3),
+.plan-card[data-plan-appearance] .plan-details li:nth-child(4) {
+  flex-basis: 100%;
+}
+.plan-card[data-plan-appearance] .plan-details li:nth-child(-n + 2) > svg {
+  display: none;
+}
+.plan-card[data-plan-appearance] .plan-details li:nth-child(3) > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.plan-card[data-plan-appearance] .plan-group-link {
+  min-height: 28px;
+  padding: 2px 3px;
+  margin: 0;
+  border-color: transparent;
+  background: transparent;
+  border-radius: 5px;
+  font-size: 12px;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 4px;
+}
+.plan-card[data-plan-appearance] .plan-group-link:hover {
+  background: var(--surface-2);
+}
+.card-purchase-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.plan-card[data-plan-appearance] .card-buy-button {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 12px;
+  max-width: 100%;
+}
+.membership-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 226px;
+  aspect-ratio: 1.586;
+  padding: 22px;
+  overflow: hidden;
+  border-radius: 18px;
+  color: var(--card-ink);
+  background: var(--card-bg);
+  box-shadow:
+    inset 0 1px 0 #ffffff50,
+    inset 0 0 0 1px #ffffff25,
+    0 8px 16px #1839b41a;
+}
+.membership-card-circuit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  opacity: 0.22;
+  pointer-events: none;
+}
+.membership-card-top,
+.membership-card-facts {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.membership-card-top {
+  font-size: 11px;
+  align-items: start;
+}
+.membership-card-top > span:first-child {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.membership-card-top > span:last-child {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+.membership-card-title h3 {
+  font-size: clamp(26px, 2.8vw, 38px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.03em;
+}
+.membership-card-title p {
+  font-size: 12px;
+  margin-top: 8px;
+  color: var(--card-muted);
+}
+.membership-card-facts > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.membership-card-facts > div:last-child {
+  text-align: right;
+}
+.membership-card-facts span {
+  font-size: 10px;
+  color: var(--card-muted);
+}
+.membership-card-facts strong {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.plan-card[data-plan-appearance] .card-buy-button {
+  background: var(--card-button);
+  color: #fff;
+}
+.plan-card[data-plan-appearance] .card-buy-button:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.plan-card[data-plan-appearance] .card-buy-button:focus-visible {
+  outline-color: var(--card-button);
+}
+.plan-card-mark {
+  display: inline-block;
+  flex: 0 0 45px;
+  width: 45px;
+  height: 29px;
+  border-radius: 6px;
+  background:
+    linear-gradient(135deg, transparent 60%, #ffffff25 61%, transparent 64%),
+    linear-gradient(125deg, #4168f6, #1839b4);
+  box-shadow: inset 0 1px 0 #ffffff60;
+}
+
+.active-plan-item[data-plan-appearance] {
+  width: 100%;
+  max-width: 660px;
+  padding: 24px;
+  border: 0;
+  border-radius: 20px;
+  color: var(--card-ink);
+  background: var(--card-bg);
+  box-shadow:
+    inset 0 1px 0 #ffffff40,
+    0 10px 28px #1839b41a;
+}
+.active-plan-item[data-plan-appearance] .muted,
+.active-plan-item[data-plan-appearance] dt,
+.active-plan-item[data-plan-appearance] .active-plan-progress > span,
+.active-plan-item[data-plan-appearance] .active-plan-remaining > span {
+  color: var(--card-muted);
+}
+.active-plan-item[data-plan-appearance] .active-plan-heading h3 {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.active-plan-item[data-plan-appearance] .active-plan-status {
+  color: var(--card-ink);
+  background: var(--card-track);
+}
+.active-plan-item[data-plan-appearance] .active-plan-footer {
+  border-color: var(--card-line);
+}
+.active-plan-item[data-plan-appearance] .plan-group-link {
+  color: var(--card-ink);
+  background: var(--card-track);
+  border-color: var(--card-line);
+}
+.active-plan-item[data-plan-appearance] .plan-card-mark {
+  display: none;
+}
+.active-plan-item[data-plan-appearance] progress {
+  background: var(--card-track);
+  accent-color: var(--card-ink);
+}
+.active-plan-item[data-plan-appearance] progress::-webkit-progress-bar {
+  background: var(--card-track);
+}
+.active-plan-item[data-plan-appearance] progress::-webkit-progress-value {
+  background: var(--card-ink);
+}
+.active-plan-item[data-plan-appearance] progress::-moz-progress-bar {
+  background: var(--card-ink);
+}
+.plan-history-item .plan-history-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plan-history-item .plan-card-mark {
+  background: var(--card-bg);
+  filter: saturate(0.35);
+  opacity: 0.7;
+}
+@media (max-width: 1150px) {
+  .plans-catalog[data-card-gallery] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .plans-catalog[data-card-gallery] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .membership-card {
+    aspect-ratio: auto;
+    min-height: 218px;
+    padding: 22px;
+  }
+  .membership-card-title h3 {
+    font-size: 32px;
+  }
+  .active-plan-item[data-plan-appearance] {
+    padding: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-card[data-plan-appearance] .card-buy-button {
+    transition: none;
+  }
+}

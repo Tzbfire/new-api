@@ -27,6 +27,7 @@ export function getPlanFormSchema(t: TFunction) {
   return z.object({
     title: z.string().min(1, t('Please enter plan title')),
     subtitle: z.string().optional(),
+    card_theme: z.enum(['auto', 'cobalt', 'sand', 'sage', 'graphite']),
     price_amount: z.coerce.number().min(0, t('Please enter amount')),
     duration_unit: z.enum(['year', 'month', 'day', 'hour', 'custom']),
     duration_value: z.coerce.number().min(1),
@@ -59,6 +60,7 @@ export type PlanFormValues = z.infer<ReturnType<typeof getPlanFormSchema>>
 export const PLAN_FORM_DEFAULTS: PlanFormValues = {
   title: '',
   subtitle: '',
+  card_theme: 'auto',
   price_amount: 0,
   duration_unit: 'month',
   duration_value: 1,
@@ -83,6 +85,11 @@ export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
   return {
     title: plan.title || '',
     subtitle: plan.subtitle || '',
+    card_theme: ['cobalt', 'sand', 'sage', 'graphite'].includes(
+      plan.card_theme || ''
+    )
+      ? (plan.card_theme as PlanFormValues['card_theme'])
+      : 'auto',
     price_amount: Number(plan.price_amount || 0),
     duration_unit: plan.duration_unit || 'month',
     duration_value: Number(plan.duration_value || 1),

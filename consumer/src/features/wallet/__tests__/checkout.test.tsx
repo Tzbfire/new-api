@@ -51,7 +51,7 @@ describe('provider checkout contracts', () => {
         </QueryClientProvider>
       </I18nextProvider>,
     )
-    const header = (await screen.findByRole('heading', { name: 'Plans' })).closest('header')!
+    const header = (await screen.findByRole('heading', { name: 'My cards' })).closest('header')!
     const preference = within(header).getByRole('combobox', { name: 'Billing preference' })
     expect(
       screen.queryByRole('heading', { name: 'How you pay for requests' }),
@@ -125,7 +125,7 @@ describe('provider checkout contracts', () => {
         </QueryClientProvider>
       </I18nextProvider>,
     )
-    await userEvent.click(await screen.findByRole('button', { name: 'Choose plan' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Buy' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm purchase' }))
     expect(
       await screen.findByText(
@@ -156,9 +156,9 @@ describe('provider checkout contracts', () => {
       ).toBeVisible()
       expect(
         screen
-          .getByRole('heading', { name: 'Your active plans', hidden: true })
+          .getByRole('heading', { name: 'In your cardholder', hidden: true })
           .compareDocumentPosition(
-            screen.getByRole('heading', { name: 'Available plans', hidden: true }),
+            screen.getByRole('heading', { name: 'Find your next card', hidden: true }),
           ) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
       await userEvent.click(

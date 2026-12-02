@@ -10,6 +10,8 @@ import { formatDate, formatNumber, formatBalance } from '@/lib/format'
 import { useStatus } from '@/lib/status'
 import { getPlans, getSubscriptions } from './api'
 import { PlanGroupLinks } from './PlanGroupLinks'
+import { getPlanAppearance } from './plan-appearance'
+import './plan-appearance.css'
 import './active-plan-summary.css'
 
 /** Each entitlement keeps its own balance and reset cycle; never sums separate plans. */
@@ -22,7 +24,7 @@ export function ActivePlanSummary() {
   const [preview, setPreview] = useState<{ group: string; title: string } | null>(null)
   return (
     <section className="active-plan-summary" aria-label={t('Your active plans')}>
-      <h2>{t('Your active plans')}</h2>
+      <h2>{t('In your cardholder')}</h2>
       {subscriptions.isPending && <LoadingState />}
       {subscriptions.error && (
         <ErrorState error={subscriptions.error} retry={() => void subscriptions.refetch()} />
@@ -33,7 +35,7 @@ export function ActivePlanSummary() {
         </p>
       )}
       <div className="active-plan-list">
-        {subscriptions.data?.subscriptions.map(({ subscription }) => {
+        {subscriptions.data?.subscriptions.map(({ subscription, card_theme }) => {
           const remaining = Math.max(0, subscription.amount_total - subscription.amount_used)
           const unlimited = subscription.amount_total === 0
           const title = plans.data?.find(({ plan }) => plan.id === subscription.plan_id)?.plan.title
@@ -43,11 +45,17 @@ export function ActivePlanSummary() {
           return (
             <section
               className="active-plan-item"
+              data-plan-appearance={getPlanAppearance(subscription.plan_id, card_theme)}
               key={subscription.id}
               aria-label={title || t('Plan #{{id}}', { id: subscription.plan_id })}
             >
               <div className="active-plan-heading">
-                <h3>{title || t('Plan #{{id}}', { id: subscription.plan_id })}</h3>
+                <h3>
+                  {getPlanAppearance(subscription.plan_id, card_theme) && (
+                    <span className="plan-card-mark" aria-hidden="true" />
+                  )}
+                  {title || t('Plan #{{id}}', { id: subscription.plan_id })}
+                </h3>
                 <span className="active-plan-status">{t('active')}</span>
               </div>
               <div className="active-plan-body">
