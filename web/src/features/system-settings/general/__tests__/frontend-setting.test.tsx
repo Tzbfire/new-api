@@ -107,7 +107,7 @@ test('absent option defaults on and saving toggled preference sends its key and 
   )
 })
 test.each([1, null])(
-  'hides interface switching for ordinary or anonymous viewers (role %s)',
+  'offers a return link to ordinary and anonymous viewers (role %s)',
   async (role) => {
     useAuthStore.getState().auth.setUser(
       role === null
@@ -120,8 +120,8 @@ test.each([1, null])(
     )
     await renderSettings()
     expect(
-      screen.queryByRole('link', { name: 'New interface' })
-    ).not.toBeInTheDocument()
+      await screen.findByRole('link', { name: 'Return to new interface' })
+    ).toHaveAttribute('href', '/frontend/switch?version=consumer&return_to=/')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   }
 )
@@ -150,7 +150,7 @@ test.each([
   if (enabled && available) {
     expect(screen.queryByText('New release')).not.toBeInTheDocument()
     const entry = await screen.findByRole('link', {
-      name: 'New interface',
+      name: 'Return to new interface',
     })
     expect(entry).toHaveAttribute(
       'href',
@@ -162,7 +162,7 @@ test.each([
     expect(entry).not.toHaveAttribute('tabindex', '-1')
   } else {
     expect(
-      screen.queryByRole('link', { name: 'New interface' })
+      screen.queryByRole('link', { name: 'Return to new interface' })
     ).not.toBeInTheDocument()
   }
   if (!available) {

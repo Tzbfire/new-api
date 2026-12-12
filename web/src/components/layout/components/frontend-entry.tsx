@@ -22,18 +22,11 @@ import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import { useStatus } from '@/hooks/use-status'
-import { useAuthStore } from '@/stores/auth-store'
 
 export function FrontendEntry() {
   const { t } = useTranslation()
   const { status } = useStatus()
-  const user = useAuthStore((state) => state.auth.user)
-  if (
-    !user ||
-    user.role < 10 ||
-    !status?.frontend_enabled ||
-    !status.frontend_available
-  ) {
+  if (!status?.frontend_enabled || !status.frontend_available) {
     return null
   }
   // This document navigation lets the server persist the interface preference.
@@ -44,10 +37,10 @@ export function FrontendEntry() {
       variant='default'
       size='lg'
       className='h-10 max-w-full gap-2 rounded-xl px-3 shadow-xs transition-colors active:not-aria-[haspopup]:translate-y-0 motion-reduce:transition-none'
-      aria-label={t('New interface')}
+      aria-label={t('Return to new interface')}
       render={<a href='/frontend/switch?version=consumer&return_to=/' />}
     >
-      <span className='truncate'>{t('New interface')}</span>
+      <span className='truncate'>{t('Return to new interface')}</span>
       <HugeiconsIcon
         icon={ArrowRight01Icon}
         strokeWidth={2}
