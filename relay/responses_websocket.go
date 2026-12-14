@@ -79,10 +79,11 @@ type responsesWSControl struct {
 // Only the request worker reads or changes billing state. Socket readers pass
 // bounded messages to it; cancellation never performs an independent refund.
 type responsesWSCallState struct {
-	inbox    chan responsesWSMessage
-	controls chan responsesWSControl
-	done     chan struct{}
-	terminal *responsesWSMessage
+	inbox     chan responsesWSMessage
+	controls  chan responsesWSControl
+	done      chan struct{}
+	terminal  *responsesWSMessage
+	finishing bool // guarded by stateMu; next create must wait for settlement
 	// A nonzero closeCode ends the connection after this request.
 	closeCode   int
 	closeReason string
@@ -187,7 +188,7 @@ func (s *responsesWSSession) runRequest(state *responsesWSCallState, message []b
 			apiErr = types.NewError(fmt.Errorf("responses websocket request panic: %v", recovered), types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
 			state.closeCode = websocket.CloseInternalServerErr
 		}
-		// Finish the middleware count before publishing the terminal event. Hold
+		// Publish any remaining terminal after middleware finishes. Hold
 		// admission while writing it so an immediate next create cannot race
 		// the current request's release. A failing request also shuts down
 		// before that release, so a concurrent upstream close cannot report it
@@ -473,8 +474,21 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				if event.Response != nil {
 					s.lastResponseID = event.Response.ID
 				}
+				if accumulator.WaiverEnabled() {
+					// A client may send the next create as soon as it sees this frame.
+					s.stateMu.Lock()
+					state.finishing = true
+					s.stateMu.Unlock()
+					if err := s.writeClient(incoming.kind, incoming.body); err != nil {
+						info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonClientGone, err)
+						state.closeCode = websocket.CloseInternalServerErr
+					} else {
+						accumulator.MarkDelivered(&event.ResponsesStreamResponse)
+					}
+				} else {
+					state.terminal = &incoming
+				}
 				info.StreamStatus.SetEndReason(relaycommon.StreamEndReasonDone, nil)
-				state.terminal = &incoming
 				ConsumeResponsesQuota(c, info, accumulator.Finish())
 				return nil
 			}
@@ -675,8 +689,13 @@ func (s *responsesWSSession) getCurrent() *responsesWSCallState {
 
 func (s *responsesWSSession) tryReserveCurrent(state *responsesWSCallState) bool {
 	s.stateMu.Lock()
+	if current := s.current; current != nil && current.finishing {
+		s.stateMu.Unlock()
+		<-current.done
+		s.stateMu.Lock()
+	}
 	defer s.stateMu.Unlock()
-	if s.current != nil {
+	if s.current != nil || s.ctx.Err() != nil {
 		return false
 	}
 	s.current = state

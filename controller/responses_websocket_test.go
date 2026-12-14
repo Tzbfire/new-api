@@ -338,7 +338,7 @@ func newResponsesWSBillingTest(t *testing.T, expression string, handle func(*web
 	saved := map[string]string{}
 	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
 		switch key {
-		case "billing_setting.billing_mode", "billing_setting.billing_expr", "group_ratio_setting.group_ratio", "perf_metrics_setting.enabled":
+		case "billing_setting.billing_mode", "billing_setting.billing_expr", "group_ratio_setting.group_ratio", "perf_metrics_setting.enabled", "quota_setting.waive_failed_responses":
 			saved[key] = value
 		}
 		return nil
@@ -350,10 +350,11 @@ func newResponsesWSBillingTest(t *testing.T, expression string, handle func(*web
 	expressions, err := common.Marshal(map[string]string{"ws-billing": expression})
 	require.NoError(t, err)
 	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-		"billing_setting.billing_mode":    `{"ws-billing":"tiered_expr"}`,
-		"billing_setting.billing_expr":    string(expressions),
-		"group_ratio_setting.group_ratio": `{"default":1}`,
-		"perf_metrics_setting.enabled":    "true",
+		"billing_setting.billing_mode":         `{"ws-billing":"tiered_expr"}`,
+		"billing_setting.billing_expr":         string(expressions),
+		"group_ratio_setting.group_ratio":      `{"default":1}`,
+		"perf_metrics_setting.enabled":         "true",
+		"quota_setting.waive_failed_responses": "true",
 	}))
 	require.NoError(t, model.DB.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.UserSubscription{}, &model.SubscriptionPlan{}))
 	require.NoError(t, model.LOG_DB.AutoMigrate(&model.Log{}))
@@ -485,11 +486,7 @@ func TestResponsesInterruptedStreamHealth(t *testing.T) {
 				}
 			}
 			fixture.closeAndWait(t)
-			wantCharge := 0
-			if scenario == "websocket timeout" {
-				wantCharge = 1000
-			}
-			assertResponsesWSAccounting(t, fixture, []int{wantCharge})
+			assertResponsesWSAccounting(t, fixture, []int{0})
 			if scenario == "sse client cancel" {
 				keys, err := common.RDB.Keys(context.Background(), "perf:ws-billing:*").Result()
 				require.NoError(t, err)
@@ -735,31 +732,39 @@ func TestResponsesWebSocketDialsNativeResponsesChannelTypes(t *testing.T) {
 	}
 }
 
-func TestResponsesWebSocketDisconnectSettlesDeliveredOutputOnce(t *testing.T) {
-	fixture := newResponsesWSBillingTest(t, `tier("output", c * 2)`, func(ws *websocket.Conn, _ *http.Request) {
-		if _, _, err := ws.ReadMessage(); !assert.NoError(t, err) {
-			return
-		}
-		for _, event := range []string{
-			`{"type":"response.created","response":{"id":"partial","status":"in_progress"}}`,
-			`{"type":"response.output_text.delta","delta":"hello"}`,
-		} {
-			if !assert.NoError(t, ws.WriteMessage(websocket.TextMessage, []byte(event))) {
-				return
-			}
-		}
-		_, _, _ = ws.ReadMessage()
-	})
-	require.NoError(t, fixture.client.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"ws-billing","input":"hi","max_output_tokens":1}`)))
-	assert.Equal(t, "response.created", readResponsesWSTestEvent(t, fixture.client)["type"])
-	delta := readResponsesWSTestEvent(t, fixture.client)
-	require.Equal(t, "response.output_text.delta", delta["type"])
-	assert.Equal(t, "hello", delta["delta"])
-	fixture.closeAndWait(t)
-	assertResponsesWSAccounting(t, fixture, []int{1})
-	keys, err := common.RDB.Keys(context.Background(), "perf:ws-billing:*").Result()
-	require.NoError(t, err)
-	assert.Empty(t, keys, "client cancellation must not affect model health")
+func TestResponsesWebSocketDisconnectBilling(t *testing.T) {
+	for _, tc := range []struct {
+		enabled string
+		charge  int
+	}{{"true", 0}, {"false", 1}} {
+		t.Run("waiver="+tc.enabled, func(t *testing.T) {
+			fixture := newResponsesWSBillingTest(t, `tier("output", c * 2)`, func(ws *websocket.Conn, _ *http.Request) {
+				if _, _, err := ws.ReadMessage(); !assert.NoError(t, err) {
+					return
+				}
+				for _, event := range []string{
+					`{"type":"response.created","response":{"id":"partial","status":"in_progress"}}`,
+					`{"type":"response.output_text.delta","delta":"hello"}`,
+				} {
+					if !assert.NoError(t, ws.WriteMessage(websocket.TextMessage, []byte(event))) {
+						return
+					}
+				}
+				_, _, _ = ws.ReadMessage()
+			})
+			require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{"quota_setting.waive_failed_responses": tc.enabled}))
+			require.NoError(t, fixture.client.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"ws-billing","input":"hi","max_output_tokens":1}`)))
+			assert.Equal(t, "response.created", readResponsesWSTestEvent(t, fixture.client)["type"])
+			delta := readResponsesWSTestEvent(t, fixture.client)
+			require.Equal(t, "response.output_text.delta", delta["type"])
+			assert.Equal(t, "hello", delta["delta"])
+			fixture.closeAndWait(t)
+			assertResponsesWSAccounting(t, fixture, []int{tc.charge})
+			keys, err := common.RDB.Keys(context.Background(), "perf:ws-billing:*").Result()
+			require.NoError(t, err)
+			assert.Empty(t, keys, "client cancellation must not affect model health")
+		})
+	}
 }
 
 func TestResponsesWebSocketCancelErrorDoesNotFinishActiveRequest(t *testing.T) {
@@ -965,7 +970,7 @@ func TestResponsesStreamOutcomesPreserveAccounting(t *testing.T) {
 						assert.JSONEq(t, expected, string(actual), "upstream frames must be delivered once and unchanged")
 					}
 				}
-				waived := transport == "http-sse" && tc.failed
+				waived := tc.failed
 				firstCharge := 1000
 				if waived {
 					firstCharge = 0
@@ -1137,7 +1142,7 @@ func TestResponsesWebSocketAmbiguousControlErrorClosesAndSettlesOnce(t *testing.
 	require.ErrorAs(t, err, &closeErr, "an unattributed error must close the connection instead of remaining busy")
 	assert.Equal(t, websocket.CloseInternalServerErr, closeErr.Code)
 	fixture.closeAndWait(t)
-	assertResponsesWSAccounting(t, fixture, []int{1000})
+	assertResponsesWSAccounting(t, fixture, []int{0})
 }
 
 // Every way a session ends sends the client a close frame whose code says
@@ -1236,7 +1241,11 @@ func TestResponsesWebSocketCloseCodes(t *testing.T) {
 			assert.Equal(t, tc.code, closeErr.Code)
 			assert.Equal(t, tc.reason, closeErr.Text)
 			fixture.closeAndWait(t)
-			assertResponsesWSAccounting(t, fixture, []int{1000})
+			charge := 0
+			if tc.events[0] == completed {
+				charge = 1000
+			}
+			assertResponsesWSAccounting(t, fixture, []int{charge})
 			if tc.upstreamCode != 0 {
 				require.Len(t, upstreamCodes, 1)
 				assert.Equal(t, tc.upstreamCode, <-upstreamCodes)
@@ -1325,7 +1334,7 @@ func TestResponsesWebSocketAcceptsCancelAfterControlError(t *testing.T) {
 	require.NoError(t, fixture.client.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.cancel","response_id":"active"}`)))
 	assert.Equal(t, "response.cancelled", readResponsesWSTestEvent(t, fixture.client)["type"])
 	fixture.closeAndWait(t)
-	assertResponsesWSAccounting(t, fixture, []int{1000})
+	assertResponsesWSAccounting(t, fixture, []int{0})
 }
 
 // A late error that names the previous response must not end the request
@@ -1367,7 +1376,11 @@ func TestResponsesWebSocketIgnoresLateErrorForPreviousResponse(t *testing.T) {
 			require.Equal(t, "response.created", created["type"], "the late error must not reach the client or end the request: %v", created)
 			assert.Equal(t, "response.completed", readResponsesWSTestEvent(t, fixture.client)["type"])
 			fixture.closeAndWait(t)
-			assertResponsesWSAccounting(t, fixture, []int{1000, 1000})
+			firstCharge := 1000
+			if tc.firstTerminalType == "error" {
+				firstCharge = 0
+			}
+			assertResponsesWSAccounting(t, fixture, []int{firstCharge, 1000})
 		})
 	}
 }
