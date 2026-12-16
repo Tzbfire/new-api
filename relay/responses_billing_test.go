@@ -21,6 +21,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting"
 	hosttypes "github.com/QuantumNous/new-api/types"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -63,12 +64,14 @@ func TestResponsesSSEFailureBilling(t *testing.T) {
 	cases := []struct {
 		name, stream                         string
 		disabled, brokenWriter, subscription bool
+		vip                                  bool
 		cancelOn                             string
 		charge                               int
 	}{
 		{name: "lifecycle events and DONE without response", stream: strings.Repeat(created, 3) + "data: [DONE]\n\n"},
 		{name: "partial text then EOF", stream: created + partial},
 		{name: "subscription reservation released", stream: created + partial, subscription: true},
+		{name: "interrupted text restores the VIP bucket", stream: created + partial, vip: true},
 		{name: "client cancels after partial text", stream: created + partial, cancelOn: "partial output"},
 		{name: "429 terminal with reported usage", stream: partial + "data: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\",\"error\":{\"code\":\"rate_limit_exceeded\"},\"usage\":{\"input_tokens\":100,\"output_tokens\":5}}}\n\n"},
 		{name: "successful terminal not written", stream: created + completed, brokenWriter: true},
@@ -108,7 +111,8 @@ func TestResponsesSSEFailureBilling(t *testing.T) {
 			conn.SetMaxOpenConns(1)
 			t.Cleanup(func() { require.NoError(t, conn.Close()) })
 			require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.Log{}, &model.Channel{}, &model.Option{},
-				&model.UserSubscription{}, &model.SubscriptionPlan{}, &model.SubscriptionPreConsumeRecord{}))
+				&model.UserSubscription{}, &model.SubscriptionPlan{}, &model.SubscriptionPreConsumeRecord{},
+				&model.UserQuotaBucket{}, &model.UserQuotaBucketTransaction{}))
 			versionQuery := "SELECT VERSION()"
 			if dbCase.kind == common.DatabaseTypeSQLite {
 				versionQuery = "SELECT sqlite_version()"
@@ -138,6 +142,9 @@ func TestResponsesSSEFailureBilling(t *testing.T) {
 					id := common.GetUUID()
 					username := "sse-" + id[:16]
 					user := model.User{Username: username, AffCode: id[:16], Quota: initialQuota}
+					if tc.vip {
+						user.Quota -= reserve
+					}
 					require.NoError(t, db.Create(&user).Error)
 					token := model.Token{UserId: user.Id, Key: strings.Repeat("0", 16) + id, RemainQuota: initialQuota}
 					require.NoError(t, db.Create(&token).Error)
@@ -167,8 +174,22 @@ func TestResponsesSSEFailureBilling(t *testing.T) {
 						info.UserSetting.BillingPreference = "subscription_only"
 					}
 					info.SetEstimatePromptTokens(200_000)
+					if tc.vip {
+						enabled, group := setting.QuotaBucketBillingEnabled, setting.PaidQuotaBillingGroup
+						t.Cleanup(func() {
+							setting.QuotaBucketBillingEnabled, setting.PaidQuotaBillingGroup = enabled, group
+						})
+						setting.QuotaBucketBillingEnabled, setting.PaidQuotaBillingGroup = true, "vip"
+						info.RequestId, info.BillingGroup = username, "vip"
+						require.NoError(t, model.CreditUserQuotaBucket(user.Id, reserve, model.QuotaBucketSourceTopup, username, "vip"))
+					}
 					require.Nil(t, service.PreConsumeBilling(c, reserve, info))
 					require.Equal(t, reserve, info.Billing.GetPreConsumedQuota())
+					if tc.vip {
+						balance, err := model.GetUserQuotaBucketBalance(user.Id, "vip")
+						require.NoError(t, err)
+						require.Zero(t, balance)
+					}
 					if tc.subscription {
 						require.NoError(t, db.First(&sub, sub.Id).Error)
 						require.EqualValues(t, reserve, sub.AmountUsed)
@@ -181,6 +202,14 @@ func TestResponsesSSEFailureBilling(t *testing.T) {
 					require.NoError(t, db.First(&token, token.Id).Error)
 					assert.Equal(t, initialQuota-tc.charge, user.Quota)
 					assert.Equal(t, initialQuota-tc.charge, token.RemainQuota)
+					if tc.vip {
+						balance, err := model.GetUserQuotaBucketBalance(user.Id, "vip")
+						require.NoError(t, err)
+						assert.Equal(t, reserve, balance)
+						ordinary, err := model.GetUserQuotaBucketBalance(user.Id, "default")
+						require.NoError(t, err)
+						assert.Equal(t, initialQuota-reserve, ordinary)
+					}
 					if tc.subscription {
 						require.NoError(t, db.First(&sub, sub.Id).Error)
 						assert.Zero(t, sub.AmountUsed)
