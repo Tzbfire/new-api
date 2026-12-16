@@ -1,6 +1,7 @@
 package model
 
 import (
+	"os"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -405,4 +406,51 @@ func TestQuotaBucketMigrationPreservesLegacyBalancesAndIsRepeatable(t *testing.T
 	assert.Equal(t, 70, getUserQuotaForPaymentGuardTest(t, 317))
 	require.NoError(t, CreditUserQuotaBucket(317, 30, QuotaBucketSourceTopup, "upgrade-paid", "vip"))
 	assert.Equal(t, 70, getUserQuotaForPaymentGuardTest(t, 317))
+}
+
+// CI seeds this database with the real pre-upgrade revision before starting this
+// test process. The fresh mode exercises the same startup migration without data.
+func TestQuotaBucketStartupMigrationCompatibility(t *testing.T) {
+	if os.Getenv("NEWAPI_TEST_MODE") == "" {
+		t.Skip("dedicated migration matrix only")
+	}
+	withQuotaBucketBilling(t)
+	upgrade := os.Getenv("NEWAPI_TEST_MODE") == "upgrade"
+	require.Equal(t, upgrade, DB.Migrator().HasTable(&SubscriptionPlan{}))
+	if upgrade {
+		require.False(t, DB.Migrator().HasColumn(&SubscriptionPlan{}, "card_theme"))
+	}
+	require.NoError(t, migrateDB())
+	require.True(t, DB.Migrator().HasColumn(&SubscriptionPlan{}, "card_theme"))
+	if !upgrade {
+		require.NoError(t, DB.Create(&SubscriptionPlan{Id: 9001, Title: "CI plan", PriceAmount: 12.5, TotalAmount: 5000000}).Error)
+	}
+	var plan SubscriptionPlan
+	require.NoError(t, DB.First(&plan, 9001).Error)
+	assert.Nil(t, plan.CardTheme)
+	require.NoError(t, DB.Model(&plan).Update("card_theme", "cobalt").Error)
+	require.NoError(t, migrateDB())
+	var saved SubscriptionPlan
+	require.NoError(t, DB.First(&saved, 9001).Error)
+	assert.Equal(t, "CI plan", saved.Title)
+	assert.Equal(t, 12.5, saved.PriceAmount)
+	assert.Equal(t, int64(5000000), saved.TotalAmount)
+	require.NotNil(t, saved.CardTheme)
+	assert.Equal(t, "cobalt", *saved.CardTheme)
+	require.NoError(t, DB.Delete(&saved).Error)
+	require.True(t, DB.Migrator().HasIndex(&UserQuotaBucket{}, "idx_quota_bucket_source"))
+	require.True(t, DB.Migrator().HasIndex(&UserQuotaBucket{}, "idx_quota_bucket_active"))
+	if !upgrade {
+		return
+	}
+	assert.Equal(t, 50, getBucketBalanceForTest(t, 9001, "default"))
+	assert.Equal(t, 20, getBucketBalanceForTest(t, 9001, "vip"))
+	assert.Equal(t, 70, getUserQuotaForPaymentGuardTest(t, 9001))
+	require.NoError(t, CreditUserQuotaBucket(9001, 30, QuotaBucketSourceTopup, "ci-legacy-paid", "vip"))
+	assert.Equal(t, 70, getUserQuotaForPaymentGuardTest(t, 9001))
+	require.NoError(t, RefundUserQuotaBuckets("ci-legacy-debit"))
+	assert.Equal(t, 30, getBucketBalanceForTest(t, 9001, "vip"))
+	require.NoError(t, DB.Where("user_id = ?", 9001).Delete(&UserQuotaBucketTransaction{}).Error)
+	require.NoError(t, DB.Where("user_id = ?", 9001).Delete(&UserQuotaBucket{}).Error)
+	require.NoError(t, DB.Delete(&User{}, 9001).Error)
 }

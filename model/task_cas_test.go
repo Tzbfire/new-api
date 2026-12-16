@@ -13,18 +13,34 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
 func TestMain(m *testing.M) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	var dialect gorm.Dialector = sqlite.Open(":memory:")
+	databaseType := common.DatabaseTypeSQLite
+	switch os.Getenv("NEWAPI_TEST_DB") {
+	case "sqlite":
+		if dsn := os.Getenv("NEWAPI_TEST_DSN"); dsn != "" {
+			dialect = sqlite.Open(dsn)
+		}
+	case "mysql":
+		dialect = mysql.Open(os.Getenv("NEWAPI_TEST_DSN"))
+		databaseType = common.DatabaseTypeMySQL
+	case "postgres":
+		dialect = postgres.Open(os.Getenv("NEWAPI_TEST_DSN"))
+		databaseType = common.DatabaseTypePostgreSQL
+	}
+	db, err := gorm.Open(dialect, &gorm.Config{})
 	if err != nil {
 		panic("failed to open test db: " + err.Error())
 	}
 	DB = db
 	LOG_DB = db
 
-	common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
+	common.SetDatabaseTypes(databaseType, databaseType)
 	common.RedisEnabled = false
 	common.BatchUpdateEnabled = false
 	common.LogConsumeEnabled = true
@@ -35,6 +51,15 @@ func TestMain(m *testing.M) {
 		panic("failed to get sql.DB: " + err.Error())
 	}
 	sqlDB.SetMaxOpenConns(1)
+	if databaseType != common.DatabaseTypeSQLite {
+		sqlDB.SetMaxOpenConns(8)
+	}
+
+	// Dedicated startup checks must exercise migrateDB against the untouched
+	// database. AutoMigrate here would mask missing SQLite bootstrap columns.
+	if mode := os.Getenv("NEWAPI_TEST_MODE"); mode == "fresh" || mode == "upgrade" {
+		os.Exit(m.Run())
+	}
 
 	if err := db.AutoMigrate(
 		&Task{},
