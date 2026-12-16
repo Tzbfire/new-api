@@ -51,7 +51,7 @@ describe('provider checkout contracts', () => {
         </QueryClientProvider>
       </I18nextProvider>,
     )
-    const header = (await screen.findByRole('heading', { name: 'Plans' })).closest('header')!
+    const header = (await screen.findByRole('heading', { name: 'My cards' })).closest('header')!
     const preference = within(header).getByRole('combobox', { name: 'Billing preference' })
     expect(
       screen.queryByRole('heading', { name: 'How you pay for requests' }),
@@ -125,7 +125,7 @@ describe('provider checkout contracts', () => {
         </QueryClientProvider>
       </I18nextProvider>,
     )
-    await userEvent.click(await screen.findByRole('button', { name: 'Choose plan' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Buy' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Confirm purchase' }))
     expect(
       await screen.findByText(
@@ -141,7 +141,7 @@ describe('provider checkout contracts', () => {
     'offers VIP purchase independently of ordinary balance policy (%s)',
     async (allowBalancePay) => {
       const { fetcher, client } = await renderPlanPreview({ bucketBilling: true, allowBalancePay })
-      await userEvent.click(await screen.findByRole('button', { name: 'Choose plan' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Buy' }))
       expect(await screen.findByRole('button', { name: 'Pay with premium balance' })).toBeVisible()
       expect(screen.queryByRole('button', { name: 'Wallet balance' })).not.toBeInTheDocument()
       expect(screen.getByText(/premium balance:/)).toBeVisible()
@@ -163,7 +163,7 @@ describe('provider checkout contracts', () => {
 
   it('keeps a legacy plan without balance redemption unavailable when bucket billing is off', async () => {
     const { client } = await renderPlanPreview({ bucketBilling: false, allowBalancePay: false })
-    await userEvent.click(await screen.findByRole('button', { name: 'Choose plan' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Buy' }))
     expect(
       screen.queryByRole('button', { name: 'Pay with premium balance' }),
     ).not.toBeInTheDocument()
@@ -191,9 +191,9 @@ describe('provider checkout contracts', () => {
       ).toBeVisible()
       expect(
         screen
-          .getByRole('heading', { name: 'Your active plans', hidden: true })
+          .getByRole('heading', { name: 'In your cardholder', hidden: true })
           .compareDocumentPosition(
-            screen.getByRole('heading', { name: 'Available plans', hidden: true }),
+            screen.getByRole('heading', { name: 'Find your next card', hidden: true }),
           ) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
       await userEvent.click(

@@ -211,7 +211,12 @@ export function LoadingState() {
     </div>
   )
 }
-export function ErrorState(props: { error: unknown; retry?: () => void; title?: string }) {
+export function ErrorState(props: {
+  error: unknown
+  retry?: () => void
+  retryLabel?: string
+  title?: string
+}) {
   const { t } = useTranslation()
   const message =
     props.error instanceof Error
@@ -231,7 +236,7 @@ export function ErrorState(props: { error: unknown; retry?: () => void; title?: 
       </p>
       {props.retry && (
         <Button variant="secondary" onClick={props.retry}>
-          {t('Try again')}
+          {props.retryLabel ?? t('Try again')}
         </Button>
       )}
     </div>
@@ -263,6 +268,7 @@ export function Modal(props: {
   description?: string
   children: ReactNode
   className?: string
+  backdropClassName?: string
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -274,7 +280,7 @@ export function Modal(props: {
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="modal-backdrop" />
+        <Dialog.Backdrop className={`modal-backdrop ${props.backdropClassName || ''}`} />
         <Dialog.Popup
           className={`modal ${props.className || ''}`}
           aria-describedby={props.description ? id : undefined}

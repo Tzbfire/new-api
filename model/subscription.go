@@ -145,7 +145,9 @@ func InvalidateSubscriptionPlanCache(planId int) {
 
 // Subscription plan
 type SubscriptionPlan struct {
-	Id int `json:"id"`
+	// Presentation only; nil/empty preserves automatic themes and legacy API updates.
+	CardTheme *string `json:"card_theme" gorm:"type:varchar(16)"`
+	Id        int     `json:"id"`
 
 	Title    string `json:"title" gorm:"type:varchar(128);not null"`
 	Subtitle string `json:"subtitle" gorm:"type:varchar(255);default:''"`
@@ -360,6 +362,7 @@ func (s *UserSubscription) BeforeUpdate(tx *gorm.DB) error {
 
 type SubscriptionSummary struct {
 	Subscription *UserSubscription `json:"subscription"`
+	CardTheme    *string           `json:"card_theme"`
 }
 
 type SubscriptionResetResult struct {
@@ -1100,7 +1103,7 @@ func GetAllActiveUserSubscriptions(userId int) ([]SubscriptionSummary, error) {
 	if err != nil {
 		return nil, err
 	}
-	return buildSubscriptionSummaries(subs), nil
+	return buildSubscriptionSummaries(subs)
 }
 
 // HasActiveUserSubscriptionForGroup returns whether the user has an active
@@ -1157,12 +1160,24 @@ func GetAllUserSubscriptions(userId int) ([]SubscriptionSummary, error) {
 	if err != nil {
 		return nil, err
 	}
-	return buildSubscriptionSummaries(subs), nil
+	return buildSubscriptionSummaries(subs)
 }
 
-func buildSubscriptionSummaries(subs []UserSubscription) []SubscriptionSummary {
+func buildSubscriptionSummaries(subs []UserSubscription) ([]SubscriptionSummary, error) {
 	if len(subs) == 0 {
-		return []SubscriptionSummary{}
+		return []SubscriptionSummary{}, nil
+	}
+	ids := make([]int, 0, len(subs))
+	for _, sub := range subs {
+		ids = append(ids, sub.PlanId)
+	}
+	var plans []SubscriptionPlan
+	if err := DB.Select("id", "card_theme").Where("id IN ?", ids).Find(&plans).Error; err != nil {
+		return nil, err
+	}
+	themes := make(map[int]*string, len(plans))
+	for _, plan := range plans {
+		themes[plan.Id] = plan.CardTheme
 	}
 	result := make([]SubscriptionSummary, 0, len(subs))
 	for _, sub := range subs {
@@ -1170,9 +1185,10 @@ func buildSubscriptionSummaries(subs []UserSubscription) []SubscriptionSummary {
 		subCopy.AllowedTokenGroups = NormalizeAllowedTokenGroups(subCopy.AllowedTokenGroups)
 		result = append(result, SubscriptionSummary{
 			Subscription: &subCopy,
+			CardTheme:    themes[sub.PlanId],
 		})
 	}
-	return result
+	return result, nil
 }
 
 // AdminInvalidateUserSubscription marks a user subscription as cancelled and ends it immediately.

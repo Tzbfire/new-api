@@ -66,6 +66,7 @@ import { Switch } from '@/components/ui/switch'
 import { getPaymentErrorTranslation } from '@/features/wallet/lib/payment'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
 import { handleServerError } from '@/lib/handle-server-error'
+import { cn } from '@/lib/utils'
 
 import {
   createPlan,
@@ -326,6 +327,81 @@ export function SubscriptionsMutateDrawer({
                         placeholder={t('e.g. Suitable for light usage')}
                       />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='card_theme'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Card theme')}</FormLabel>
+                    <Select
+                      items={[
+                        { value: 'auto', label: t('Automatic card theme') },
+                        { value: 'cobalt', label: t('Electric blue') },
+                        { value: 'sand', label: t('Warm sand') },
+                        { value: 'sage', label: t('Sage green') },
+                        { value: 'graphite', label: t('Graphite') },
+                      ]}
+                      value={field.value}
+                      onValueChange={field.onChange}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent alignItemWithTrigger={false}>
+                        <SelectGroup>
+                          <SelectItem value='auto'>
+                            {t('Automatic card theme')}
+                          </SelectItem>
+                          <SelectItem value='cobalt'>
+                            {t('Electric blue')}
+                          </SelectItem>
+                          <SelectItem value='sand'>{t('Warm sand')}</SelectItem>
+                          <SelectItem value='sage'>
+                            {t('Sage green')}
+                          </SelectItem>
+                          <SelectItem value='graphite'>
+                            {t('Graphite')}
+                          </SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    <FormDescription>
+                      {t(
+                        'Controls the card appearance in the user interface. Pricing and benefits are unchanged.'
+                      )}
+                    </FormDescription>
+                    <div
+                      aria-label={t('Card preview')}
+                      className={cn(
+                        'flex min-h-36 flex-col justify-between gap-4 rounded-xl border p-5',
+                        {
+                          auto: 'bg-muted text-foreground',
+                          cobalt:
+                            'bg-linear-to-br from-[#315af0] to-[#1839b4] text-[#fff5df]',
+                          sand: 'bg-linear-to-br from-[#f0e4ce] to-[#d9c4a0] text-[#41331e]',
+                          sage: 'bg-linear-to-br from-[#dce8db] to-[#b8ccbb] text-[#253e30]',
+                          graphite:
+                            'bg-linear-to-br from-[#424956] to-[#252b36] text-[#fff5df]',
+                        }[field.value]
+                      )}
+                    >
+                      <span className='text-xs'>{t('Card preview')}</span>
+                      <strong className='text-2xl break-words'>
+                        {watchedTitle || t('Plan Title')}
+                      </strong>
+                      {field.value === 'auto' && (
+                        <span className='text-xs'>
+                          {t('Automatic colors are assigned by plan ID.')}
+                        </span>
+                      )}
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}

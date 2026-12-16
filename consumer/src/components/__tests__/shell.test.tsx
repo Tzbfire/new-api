@@ -62,6 +62,7 @@ it.each([1, 10, 100])(
   async (role) => {
     session.user.role = role
     await setup('/keys')
+    await screen.findByRole('link', { name: 'API keys' })
     const legacyEntry = await screen.findByRole('link', { name: 'Switch to legacy' })
     expect(legacyEntry).toHaveClass('button-ghost')
     expect(screen.queryByText('New interface')).not.toBeInTheDocument()

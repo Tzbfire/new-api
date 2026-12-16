@@ -415,10 +415,32 @@ func TestQuotaBucketStartupMigrationCompatibility(t *testing.T) {
 		t.Skip("dedicated migration matrix only")
 	}
 	withQuotaBucketBilling(t)
-	for range 2 {
-		require.NoError(t, migrateDB())
+	upgrade := os.Getenv("NEWAPI_TEST_MODE") == "upgrade"
+	require.Equal(t, upgrade, DB.Migrator().HasTable(&SubscriptionPlan{}))
+	if upgrade {
+		require.False(t, DB.Migrator().HasColumn(&SubscriptionPlan{}, "card_theme"))
 	}
-	if os.Getenv("NEWAPI_TEST_MODE") != "upgrade" {
+	require.NoError(t, migrateDB())
+	require.True(t, DB.Migrator().HasColumn(&SubscriptionPlan{}, "card_theme"))
+	if !upgrade {
+		require.NoError(t, DB.Create(&SubscriptionPlan{Id: 9001, Title: "CI plan", PriceAmount: 12.5, TotalAmount: 5000000}).Error)
+	}
+	var plan SubscriptionPlan
+	require.NoError(t, DB.First(&plan, 9001).Error)
+	assert.Nil(t, plan.CardTheme)
+	require.NoError(t, DB.Model(&plan).Update("card_theme", "cobalt").Error)
+	require.NoError(t, migrateDB())
+	var saved SubscriptionPlan
+	require.NoError(t, DB.First(&saved, 9001).Error)
+	assert.Equal(t, "CI plan", saved.Title)
+	assert.Equal(t, 12.5, saved.PriceAmount)
+	assert.Equal(t, int64(5000000), saved.TotalAmount)
+	require.NotNil(t, saved.CardTheme)
+	assert.Equal(t, "cobalt", *saved.CardTheme)
+	require.NoError(t, DB.Delete(&saved).Error)
+	require.True(t, DB.Migrator().HasIndex(&UserQuotaBucket{}, "idx_quota_bucket_source"))
+	require.True(t, DB.Migrator().HasIndex(&UserQuotaBucket{}, "idx_quota_bucket_active"))
+	if !upgrade {
 		return
 	}
 	assert.Equal(t, 50, getBucketBalanceForTest(t, 9001, "default"))

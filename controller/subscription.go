@@ -27,6 +27,7 @@ type SubscriptionPlanDTO struct {
 // contract used by the landing page. Payment-provider identifiers and
 // administrative lifecycle fields must never be added here.
 type PublicSubscriptionPlanDTO struct {
+	CardTheme               *string `json:"card_theme"`
 	Id                      int     `json:"id"`
 	Title                   string  `json:"title"`
 	Subtitle                string  `json:"subtitle"`
@@ -70,6 +71,7 @@ func GetPublicSubscriptionPlans(c *gin.Context) {
 		plan.NormalizeDefaults()
 		result = append(result, PublicSubscriptionPlanDTO{
 			Id:                      plan.Id,
+			CardTheme:               plan.CardTheme,
 			Title:                   plan.Title,
 			Subtitle:                plan.Subtitle,
 			PriceAmount:             plan.PriceAmount,
@@ -321,6 +323,11 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
+	if req.Plan.CardTheme != nil && !slices.Contains([]string{"", "auto", "cobalt", "sand", "sage", "graphite"}, *req.Plan.CardTheme) {
+		common.ApiErrorT(c, "Invalid card theme")
+		return
+	}
+
 	req.Plan.Id = 0
 	if strings.TrimSpace(req.Plan.Title) == "" {
 		common.ApiErrorT(c, "Subscription plan title cannot be empty")
@@ -405,6 +412,11 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
+	if req.Plan.CardTheme != nil && !slices.Contains([]string{"", "auto", "cobalt", "sand", "sage", "graphite"}, *req.Plan.CardTheme) {
+		common.ApiErrorT(c, "Invalid card theme")
+		return
+	}
+
 	if strings.TrimSpace(req.Plan.Title) == "" {
 		common.ApiErrorT(c, "Subscription plan title cannot be empty")
 		return
@@ -487,6 +499,9 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 			"quota_reset_period":         req.Plan.QuotaResetPeriod,
 			"quota_reset_custom_seconds": req.Plan.QuotaResetCustomSeconds,
 			"updated_at":                 common.GetTimestamp(),
+		}
+		if req.Plan.CardTheme != nil {
+			updateMap["card_theme"] = *req.Plan.CardTheme
 		}
 		if req.Plan.AllowBalancePay != nil {
 			updateMap["allow_balance_pay"] = *req.Plan.AllowBalancePay

@@ -19,7 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 import { expect, test } from 'vitest'
 
 import { subscriptionPlanSchema } from '../../types'
-import { formValuesToPlanPayload, planToFormValues } from '../plan-form'
+import {
+  formValuesToPlanPayload,
+  planToFormValues,
+  PLAN_FORM_DEFAULTS,
+} from '../plan-form'
 
 test.each([true, false])(
   'preserves group scope and wallet fallback when editing a plan: %s',
@@ -45,5 +49,19 @@ test.each([true, false])(
     expect(payload.plan.allow_wallet_overflow).toBe(allowWalletOverflow)
     expect(payload.plan.disable_wallet_fallback).toBe(!allowWalletOverflow)
     expect(payload.plan.total_amount).toBe(1000000)
+  }
+)
+
+test.each(['auto', 'cobalt', 'sand', 'sage', 'graphite'] as const)(
+  'saves and reloads card theme %s without changing plan benefits',
+  (theme) => {
+    const payload = formValuesToPlanPayload({
+      ...PLAN_FORM_DEFAULTS,
+      title: 'Card',
+      card_theme: theme,
+    })
+    const plan = subscriptionPlanSchema.parse({ ...payload.plan, id: 42 })
+    expect(planToFormValues(plan).card_theme).toBe(theme)
+    expect(payload.plan.total_amount).toBe(0)
   }
 )

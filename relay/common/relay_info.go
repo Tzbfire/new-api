@@ -143,6 +143,10 @@ type RelayInfo struct {
 	// BillingSource indicates whether this request is billed from wallet quota or subscription.
 	// "" or "wallet" => wallet; "subscription" => subscription
 	BillingSource string
+	// RepriceForFundingSource selects the wallet bucket and refreshes its price
+	// before any reservation. Funding fallbacks must not reuse another source's
+	// discount. Installed by the pricing layer to keep service independent of it.
+	RepriceForFundingSource func(source string) (int, error) `json:"-"`
 	// SubscriptionId is the user_subscriptions.id used when BillingSource == "subscription"
 	SubscriptionId int
 	// SubscriptionPreConsumed is the amount pre-consumed on subscription item (quota units or 1)
@@ -193,6 +197,8 @@ type RelayInfo struct {
 	FinalRequestRelayFormat types.RelayFormat
 
 	StreamStatus *StreamStatus
+	// Set only for native HTTP Responses streams eligible for zero settlement.
+	WaiveFailedResponsesCharge bool
 	// VendorToolUsage reads the upstream's own billed tool counts from a raw
 	// response body (non-stream) or the raw terminal stream frame. The channel
 	// adaptor's Init sets it for upstreams whose usage extension names a billed

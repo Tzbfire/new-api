@@ -40,6 +40,7 @@ export interface TopupInfo {
   topup_link?: string
 }
 export interface SubscriptionPlan {
+  card_theme?: string | null
   id: number
   title: string
   subtitle: string
@@ -82,8 +83,8 @@ export interface UserSubscription {
 }
 export interface SubscriptionSelf {
   billing_preference: string
-  subscriptions: { subscription: UserSubscription }[]
-  all_subscriptions: { subscription: UserSubscription }[]
+  subscriptions: { subscription: UserSubscription; card_theme?: string | null }[]
+  all_subscriptions: { subscription: UserSubscription; card_theme?: string | null }[]
 }
 export interface Checkout {
   url: string

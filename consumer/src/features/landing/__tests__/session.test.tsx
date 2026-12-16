@@ -120,7 +120,7 @@ it('keeps the sign-in entry available when session restoration is temporarily un
   expect(screen.queryByText('Restoring your session…')).not.toBeInTheDocument()
 })
 
-it('offers the legacy homepage to visitors without exposing administration', async () => {
+it('offers the legacy switch on the visitor homepage without an administration entrance', async () => {
   clearAuth()
   await showHome()
   expect(screen.getByRole('link', { name: 'Switch to legacy' })).toHaveAttribute(

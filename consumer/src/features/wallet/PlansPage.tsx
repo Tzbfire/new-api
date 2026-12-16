@@ -26,6 +26,8 @@ import { useStatus } from '@/lib/status'
 import { CheckoutDialog } from './CheckoutDialog'
 import { PaymentMethods } from './PaymentMethods'
 import { ActivePlanSummary } from './ActivePlanSummary'
+import { PlanCardFace } from './PlanCardFace'
+import { getPlanAppearance } from './plan-appearance'
 import {
   createCheckout,
   enabledMethods,
@@ -48,7 +50,7 @@ export default function PlansPage() {
   const subscriptions = useQuery({ queryKey: ['subscriptions'], queryFn: getSubscriptions })
   const info = useQuery({ queryKey: ['topup-info'], queryFn: getTopupInfo })
   const activeIDs = new Set(
-    subscriptions.data?.subscriptions.map(({ subscription }) => subscription.id),
+    subscriptions.data?.subscriptions.map(({ subscription, card_theme }) => subscription.id),
   )
   const history =
     subscriptions.data?.all_subscriptions.filter(
@@ -137,8 +139,8 @@ export default function PlansPage() {
     <div className="page-stack page-compact plans-page">
       <PageHeader
         compact
-        title={t('Plans')}
-        description={t('Your current allowance comes first. Choose a plan when you need more.')}
+        title={t('My cards')}
+        description={t('A little card. More room to create.')}
         actions={
           subscriptions.data && (
             <div className="plans-preference">
@@ -165,7 +167,7 @@ export default function PlansPage() {
       {notice && <p role="status">{t(notice)}</p>}
       <ActivePlanSummary />
       {preference.error && <ErrorState error={preference.error} />}
-      <h2>{t('Available plans')}</h2>
+      <h2>{t('Find your next card')}</h2>
       {plans.isPending && <LoadingState />}
       {plans.error && <ErrorState error={plans.error} retry={() => void plans.refetch()} />}
       {plans.data?.length === 0 && (
@@ -174,90 +176,88 @@ export default function PlansPage() {
           description={t('You can continue using your wallet balance.')}
         />
       )}
-      <div className="card-grid plans-catalog">
+      <div className="card-grid plans-catalog" data-card-gallery="true">
         {plans.data?.map(({ plan }) => (
-          <Card key={plan.id} className="plan-card">
-            <div>
-              <Badge>{plan.title}</Badge>
-              <p className="plan-description muted">{plan.subtitle}</p>
-            </div>
-            <div>
-              <strong className="plan-price">
-                {formatMoney(plan.price_amount, plan.currency || 'USD', locale)}
-              </strong>
-              <p className="muted">
-                {plan.duration_unit === 'custom'
-                  ? t('{{count}} seconds', { count: plan.custom_seconds })
-                  : t('{{count}} {{unit}}', {
-                      count: plan.duration_value,
-                      unit: t(plan.duration_unit),
-                    })}
-              </p>
-            </div>
-            <ul className="plan-details">
-              <li>
-                <Check size={17} />
-                <span>
-                  {plan.total_amount === 0
-                    ? t('Unlimited allowance')
-                    : formatBalance(plan.total_amount, site.data, locale)}
-                </span>
-              </li>
-              <li>
-                <Check size={17} />
-                <span>
-                  {t('Allowance reset')}: {t(plan.quota_reset_period)}
-                </span>
-              </li>
-              <li>
-                <Check size={17} />
-                <span>
-                  {t('Service groups')}:{' '}
-                  <PlanGroupLinks
-                    value={plan.allowed_token_groups}
-                    onSelect={(group) => setPreview({ plan, group })}
-                  />
-                </span>
-              </li>
-              <li>
-                <Check size={17} />
-                <span>
-                  {t(
-                    plan.allow_wallet_overflow
-                      ? 'Wallet pays when allowance runs out'
-                      : 'Requests stop when allowance runs out',
-                  )}
-                </span>
-              </li>
-              {plan.upgrade_group && (
+          <Card
+            key={plan.id}
+            className="plan-card"
+            data-plan-appearance={getPlanAppearance(plan.id, plan.card_theme)}
+          >
+            <PlanCardFace plan={plan} />
+            <div className="card-purchase-info">
+              <ul className="plan-details">
                 <li>
-                  <Check size={17} />
+                  <Check size={13} aria-hidden="true" />
                   <span>
-                    {t('Account group after purchase')}: {plan.upgrade_group}
+                    {t('Allowance reset')}: {t(plan.quota_reset_period)}
                   </span>
                 </li>
-              )}
-            </ul>
-            <Button
-              onClick={() => {
-                setSelected(plan)
-                setMethod('')
-                buy.reset()
-              }}
-            >
-              {t('Choose plan')}
-            </Button>
+                <li>
+                  <Check size={13} aria-hidden="true" />
+                  <span>
+                    {t('Service groups')}:{' '}
+                    <PlanGroupLinks
+                      value={plan.allowed_token_groups}
+                      onSelect={(group) => setPreview({ plan, group })}
+                    />
+                  </span>
+                </li>
+                <li>
+                  <Check size={13} aria-hidden="true" />
+                  <span>
+                    {t(
+                      plan.allow_wallet_overflow
+                        ? 'Wallet pays when allowance runs out'
+                        : 'Requests stop when allowance runs out',
+                    )}
+                  </span>
+                </li>
+                {plan.upgrade_group && (
+                  <li>
+                    <Check size={13} aria-hidden="true" />
+                    <span>
+                      {t('Account group after purchase')}: {plan.upgrade_group}
+                    </span>
+                  </li>
+                )}
+              </ul>
+              <div className="card-purchase-footer">
+                <div className="plan-purchase-price">
+                  <span className="muted card-price-label">{t('Card price')}</span>
+                  <strong className="plan-price">
+                    {formatMoney(plan.price_amount, plan.currency || 'USD', locale)}
+                  </strong>
+                </div>
+                <Button
+                  className="card-buy-button"
+                  onClick={() => {
+                    setSelected(plan)
+                    setMethod('')
+                    buy.reset()
+                  }}
+                >
+                  {t('Buy')}
+                </Button>
+              </div>
+            </div>
           </Card>
         ))}
       </div>
 
       {!!history.length && (
         <details className="stack">
-          <summary>{t('Your plan history')}</summary>
-          {history.map(({ subscription }) => (
-            <Card key={subscription.id}>
+          <summary>{t('Past cards')}</summary>
+          {history.map(({ subscription, card_theme }) => (
+            <Card
+              key={subscription.id}
+              className="plan-history-item"
+              data-plan-appearance={getPlanAppearance(subscription.plan_id, card_theme)}
+            >
               <div className="row">
-                <strong>
+                <strong className="plan-history-title">
+                  {getPlanAppearance(subscription.plan_id, card_theme) && (
+                    <span className="plan-card-mark" aria-hidden="true" />
+                  )}
                   {plans.data?.find(({ plan }) => plan.id === subscription.plan_id)?.plan.title ||
                     t('Plan #{{id}}', { id: subscription.plan_id })}
                 </strong>
@@ -291,7 +291,7 @@ export default function PlansPage() {
         onClose={() => {
           if (!buy.isPending) setSelected(null)
         }}
-        title={t('Confirm your plan')}
+        title={t('Confirm your card')}
         description={
           selected
             ? `${selected.title} · ${formatMoney(selected.price_amount, selected.currency || 'USD', locale)}`

@@ -55,6 +55,12 @@ func TestMain(m *testing.M) {
 		sqlDB.SetMaxOpenConns(8)
 	}
 
+	// Dedicated startup checks must exercise migrateDB against the untouched
+	// database. AutoMigrate here would mask missing SQLite bootstrap columns.
+	if mode := os.Getenv("NEWAPI_TEST_MODE"); mode == "fresh" || mode == "upgrade" {
+		os.Exit(m.Run())
+	}
+
 	if err := db.AutoMigrate(
 		&Task{},
 		&ImageStudioAsset{},

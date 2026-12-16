@@ -6,8 +6,11 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/relayconvert"
+	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/tokenkit"
 )
 
@@ -16,17 +19,66 @@ import (
 // Finish's usage through the normal text billing path, including interrupted
 // streams. Observe and Finish must be called by the same stream owner.
 type ResponsesUsageAccumulator struct {
-	info           *relaycommon.RelayInfo
-	usage          *dto.Usage
-	outputText     strings.Builder
-	imageCounter   relaycommon.ImageGenerationCallCounter
-	imageCommitted bool
-	started        bool
-	finished       bool
+	info              *relaycommon.RelayInfo
+	usage             *dto.Usage
+	outputText        strings.Builder
+	imageCounter      relaycommon.ImageGenerationCallCounter
+	imageCommitted    bool
+	waiveFailure      bool
+	deliveredTerminal bool
+	started           bool
+	finished          bool
 }
 
 func NewResponsesUsageAccumulator(info *relaycommon.RelayInfo) *ResponsesUsageAccumulator {
-	return &ResponsesUsageAccumulator{info: info, usage: &dto.Usage{}}
+	waiveFailure := info.RelayMode == relayconstant.RelayModeResponses &&
+		info.RelayFormat == types.RelayFormatOpenAIResponses &&
+		!strings.HasPrefix(info.OriginModelName, "gpt-4o-audio") &&
+		operation_setting.ShouldWaiveFailedResponses()
+	if info.ResponsesUsageInfo != nil && info.ResponsesUsageInfo.BuiltInTools[dto.BuildInToolImageGeneration] != nil {
+		waiveFailure = false
+	}
+	return &ResponsesUsageAccumulator{info: info, usage: &dto.Usage{}, waiveFailure: waiveFailure}
+}
+
+// WaiverEnabled reports whether delivery affects this request's settlement.
+func (a *ResponsesUsageAccumulator) WaiverEnabled() bool {
+	return a.waiveFailure
+}
+
+// MarkDelivered records a successful downstream write, independently of upstream usage.
+func (a *ResponsesUsageAccumulator) MarkDelivered(event *dto.ResponsesStreamResponse) {
+	a.deliveredTerminal = a.deliveredTerminal || isBillableResponsesTerminal(event)
+}
+
+func isBillableResponsesTerminal(event *dto.ResponsesStreamResponse) bool {
+	response := event.Response
+	if response == nil {
+		return false
+	}
+	var status string
+	if len(response.Status) > 0 && common.Unmarshal(response.Status, &status) != nil {
+		return false
+	}
+	switch event.Type {
+	case "response.completed", "response.done":
+		if status == "" || status == "completed" {
+			return response.Error == nil
+		}
+		if status != "incomplete" {
+			return false
+		}
+	case "response.incomplete":
+		if status != "" && status != "incomplete" {
+			return false
+		}
+	default:
+		return false
+	}
+	usage := response.Usage
+	return response.Error == nil && response.IncompleteDetails != nil &&
+		response.IncompleteDetails.Reason == "max_output_tokens" && usage != nil &&
+		(usage.InputTokens > 0 || usage.OutputTokens > 0 || usage.PromptTokens > 0 || usage.CompletionTokens > 0)
 }
 
 // Observe feeds one decoded stream event. raw is the same event's wire bytes;
@@ -95,6 +147,23 @@ func (a *ResponsesUsageAccumulator) Finish() *dto.Usage {
 	if !a.imageCommitted {
 		a.imageCounter.Commit(a.info)
 		a.imageCommitted = true
+	}
+	info := a.info
+	if a.waiveFailure && (!a.deliveredTerminal || info.StreamStatus.ResponseFailed()) {
+		info.WaiveFailedResponsesCharge = true
+		// Preserve existing billing for completed, separately metered tool calls.
+		if info.ResponsesUsageInfo != nil {
+			for _, tool := range info.ResponsesUsageInfo.BuiltInTools {
+				if tool != nil && tool.CallCount > 0 {
+					info.WaiveFailedResponsesCharge = false
+					break
+				}
+			}
+		}
+		if info.WaiveFailedResponsesCharge && info.StreamStatus.IsNormalEnd() &&
+			!info.StreamStatus.ResponseFailed() && !info.StreamStatus.HasErrors() {
+			info.StreamStatus.RecordError("Responses stream ended without a successfully delivered result")
+		}
 	}
 	if a.usage.CompletionTokens == 0 {
 		if output := a.outputText.String(); output != "" {

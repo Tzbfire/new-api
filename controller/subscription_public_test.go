@@ -118,7 +118,7 @@ func TestGetPublicSubscriptionPlansIsSanitizedEnabledSortedAndNormalized(t *test
 	}
 	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &rawResponse))
 	allowedKeys := map[string]struct{}{
-		"id": {}, "title": {}, "subtitle": {}, "price_amount": {}, "currency": {},
+		"card_theme": {}, "id": {}, "title": {}, "subtitle": {}, "price_amount": {}, "currency": {},
 		"duration_unit": {}, "duration_value": {}, "custom_seconds": {}, "total_amount": {},
 		"quota_reset_period": {}, "quota_reset_custom_seconds": {}, "upgrade_group": {},
 		"allowed_token_groups": {}, "allow_wallet_overflow": {},
