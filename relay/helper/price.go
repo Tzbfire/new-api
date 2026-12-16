@@ -41,6 +41,14 @@ func quotaBucketBillingAppliesToWallet(info *relaycommon.RelayInfo) bool {
 	if info == nil || !setting.QuotaBucketBillingEnabled {
 		return false
 	}
+	// Once a funding attempt is selected, it takes precedence over the initial
+	// preference: an active but exhausted subscription may fall back to wallet.
+	switch info.BillingSource {
+	case "wallet":
+		return true
+	case "subscription":
+		return false
+	}
 	pref := common.NormalizeBillingPreference(info.UserSetting.BillingPreference)
 	switch pref {
 	case "subscription_only":
@@ -66,6 +74,10 @@ func PrepareQuotaBucketBillingGroup(ctx *gin.Context, info *relaycommon.RelayInf
 			return
 		}
 	}
+	if info == nil {
+		return
+	}
+	info.BillingGroup = ""
 	if !quotaBucketBillingAppliesToWallet(info) {
 		return
 	}
@@ -140,13 +152,70 @@ func HandleGroupRatio(ctx *gin.Context, relayInfo *relaycommon.RelayInfo) hostty
 	return groupRatioInfo
 }
 
+// SetFundingSourcePricing connects a request's complete pricing calculation to
+// funding selection. The calculation must include request/task multipliers and
+// refresh PriceData and any snapshot used for settlement.
+func SetFundingSourcePricing(c *gin.Context, info *relaycommon.RelayInfo, calculate func() (int, error)) {
+	info.RepriceForFundingSource = func(source string) (int, error) {
+		info.BillingSource = source
+		PrepareQuotaBucketBillingGroup(c, info)
+		quota, err := calculate()
+		if err == nil && FallbackQuotaBucketBillingGroup(c, info, quota) {
+			return calculate()
+		}
+		return quota, err
+	}
+}
+
 func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens int, meta *types.TokenCountMeta) (hosttypes.PriceData, error) {
 	PrepareQuotaBucketBillingGroup(c, info)
 	data, err := modelPriceHelper(c, info, promptTokens, meta)
 	if err == nil && FallbackQuotaBucketBillingGroup(c, info, data.QuotaToPreConsume) {
-		return modelPriceHelper(c, info, promptTokens, meta)
+		data, err = modelPriceHelper(c, info, promptTokens, meta)
 	}
-	return data, err
+	if err != nil {
+		return data, err
+	}
+
+	// Freeze the unrounded base, including a zero group ratio. Scaling an
+	// already rounded quota loses precision and cannot recover from free groups.
+	quotaBeforeGroup := data.ModelPrice * common.QuotaPerUnit
+	if !data.UsePrice && info.TieredBillingSnapshot == nil {
+		multiplier, err := operation_setting.InputPreConsumeMultiplier()
+		if err != nil {
+			return hosttypes.PriceData{}, err
+		}
+		quotaBeforeGroup = float64(promptTokens) * multiplier * data.ModelRatio
+	}
+	SetFundingSourcePricing(c, info, func() (int, error) {
+		ratio := HandleGroupRatio(c, info)
+		var quota int
+		var err error
+		freeModel := false
+		if snapshot := info.TieredBillingSnapshot; snapshot != nil {
+			// Expression and request facts stay frozen, including per-attempt
+			// image quantities refreshed by PrepareImageBillingForRequest.
+			quota, err = billingexpr.QuotaRoundStrict(snapshot.EstimatedQuotaBeforeGroup * ratio.GroupRatio)
+			if err != nil {
+				return 0, err
+			}
+			snapshot.GroupRatio = ratio.GroupRatio
+			snapshot.EstimatedQuotaAfterGroup = quota
+		} else {
+			// Keep current modifiers: outbound image quantity can differ from
+			// the frozen client's n, so rebuilding PriceData would under-reserve.
+			quota, err = common.QuotaFromFloatStrict(info.PriceData.ApplyOtherRatiosToFloat(quotaBeforeGroup * ratio.GroupRatio))
+			if err != nil {
+				return 0, err
+			}
+			freeModel = (data.UsePrice && data.ModelPrice == 0) || (!data.UsePrice && data.ModelRatio == 0)
+		}
+		info.PriceData.GroupRatioInfo = ratio
+		info.PriceData.QuotaToPreConsume = quota
+		info.PriceData.FreeModel = !operation_setting.GetQuotaSetting().EnableFreeModelPreConsume && (ratio.GroupRatio == 0 || freeModel)
+		return quota, nil
+	})
+	return data, nil
 }
 
 func modelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens int, meta *types.TokenCountMeta) (hosttypes.PriceData, error) {
